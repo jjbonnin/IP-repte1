@@ -1,0 +1,65 @@
+name: Autocorrecció MD1.1 (Fase 1 - Lliurament)
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: write
+
+jobs:
+  autocorregir:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descarregar codi del Pull Request
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Executar bateria d'autocorrecció (60 punts)
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { execSync } = require('child_process');
+            const fs = require('fs');
+
+            const pr = context.payload.pull_request;
+            const matchIssue = (pr.body || "").match(/#(\d+)/);
+            let issueBody = "";
+
+            if (matchIssue) {
+              const { data: issue } = await github.rest.issues.get({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: parseInt(matchIssue[1], 10)
+              });
+              issueBody = issue.body || "";
+            }
+
+            execSync('node .github/tests/autocorreccio-md1.test.js', {
+              env: { ...process.env, ISSUE_BODY: issueBody },
+              stdio: 'inherit'
+            });
+
+            const informeAuto = fs.readFileSync('informe_auto.md', 'utf8');
+
+            if (context.payload.action === 'opened') {
+              await github.rest.issues.addLabels({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: pr.number,
+                labels: ['llest-per-sortejar']
+              });
+            }
+
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: pr.number,
+              body: `${informeAuto}\n\n📦 **Estat:** Lliurament registrat. L'assignació aleatòria del company corrector es farà un cop tancat el termini de lliurament.`
+            });
