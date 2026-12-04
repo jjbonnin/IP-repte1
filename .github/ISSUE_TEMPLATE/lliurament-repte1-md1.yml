@@ -1,0 +1,78 @@
+name: "Lliurament i Autoavaluació · Repte 1 (Continguts MD1.1)"
+description: "Registra les teves dades, respon les qüestions de codi basades en MD1.1 i enllaça el teu Pull Request."
+title: "[Repte 1 - MD1] Lliurament - "
+labels: ["repte-1", "md1", "pendent-revisio"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ## Identificació de l'alumne
+        Omple les teves dades per registrar la teva nota sobre **100 punts** (60 punts d'autocorrecció automàtica + 40 punts de revisió per part d'un company assignat per sorteig).
+
+  - type: input
+    id: nom_alumne
+    attributes:
+      label: Nom i Cognoms de l'alumne
+      placeholder: "Ex: Maria Soler"
+    validations:
+      required: true
+
+  - type: input
+    id: github_user
+    attributes:
+      label: Usuari de GitHub (sense @)
+      placeholder: "Ex: mservera"
+    validations:
+      required: true
+
+  - type: markdown
+    attributes:
+      value: |
+        ---
+        ## Part 1: Qüestions de resolució de codi (Autocorrecció)
+        Consulta el fitxer teòric de referència al repositori abans de respondre:
+        - 📖 [MD1.1 Començam amb el codi! (`console.log`, cometes, `;`, `//`, `/* */`, `UTF-8`)](https://github.com/jjbonnin/IP-CursJavascript/blob/main/MD1.1%20Comen%C3%A7am%20amb%20el%20codi!.md)
+
+  - type: dropdown
+    id: q1_comentaris
+    attributes:
+      label: "Q1 (Ref: MD1.1 - Comentaris // i /* */): Als fitxers del Repte 1 (com `config.js` o `log.js`) fem servir `//` per documentar cada mòdul. Si volguéssim anul·lar temporalment un bloc de 5 línies de proves a `principal.js` sense posar `//` a cada línia, quina parella de símbols d'MD1.1 hem d'utilitzar?"
+      options:
+        - "/* al principi i */ al final"
+        - "<!-- al principi i --> al final"
+        - "# al principi de cada línia"
+        - "\\ al principi i \\ al final"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: q2_utf8
+    attributes:
+      label: "Q2 (Ref: MD1.1 - Bones pràctiques UTF-8): A `dividirEntrada.js` escrivim `throw new Error(\"Has cancel·lat l'operació\");` amb punt volat (`·`) i accent (`ó`). Quina etiqueta HTML de l'`index.html` del Repte 1 garanteix que el navegador ho mostri bé sense símbols estranys?"
+      options:
+        - "<meta charset=\"UTF-8\">"
+        - "<script src=\"utf-8.js\">"
+        - "<meta lang=\"ca\">"
+        - "console.log(\"UTF-8\")"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: q3_estil_linies
+    attributes:
+      label: "Q3 (Ref: MD1.1 - Organització del codi): A `principal.js` cridam `executarProves(...)` tres vegades seguides. Segons la guia d'estil d'MD1.1, com s'han d'escriure i quin és el màxim de caràcters recomanat per línia?"
+      options:
+        - "Cada instrucció en una línia diferent acabada en ';' i màxim 79 caràcters per línia"
+        - "Totes les instruccions a la mateixa línia separades per ',' i sense límit de caràcters"
+        - "Separades pel símbol '#' al final de cada instrucció i màxim 120 caràcters"
+        - "Dins d'un comentari /* ... */ perquè JavaScript les llegeixi més ràpid"
+    validations:
+      required: true
+
+  - type: textarea
+    id: q4_codi_log
+    attributes:
+      label: "Q4 (Ref: MD1.1 - Cadenes de text i console.log): Observa la funció `log(text)` de `log.js` (`console.log(\"[LOG] \" + text);`). Escriu la línia exacta de codi JavaScript que escriuries per mostrar per consola el text literal `Iniciant calculadora` (recorda les cometes i el punt i coma)."
+      placeholder: 'console.log("...");'
+    validations:
+      required: true
