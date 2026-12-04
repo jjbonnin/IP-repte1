@@ -1,0 +1,150 @@
+name: Sorteig de Correctors i Rescat 72h
+
+on:
+  workflow_dispatch: # Botó manual a GitHub Actions per llançar el sorteig quan vulguis
+  schedule:
+    # Exemple: s'executa el dia 15 de desembre a les 23:59 (ajusta el dia/mes a la teva data límit)
+    - cron: '59 23 15 12 *'
+    # I revisa cada 6 hores si hi ha correccions caducades (>72h)
+    - cron: '0 */6 * * *'
+
+permissions:
+  issues: write
+  pull-requests: write
+
+jobs:
+  gestionar-assignacions:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Sorteig aleatori en lot i comprovació de 72 hores
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { data: prsOberts } = await github.rest.pulls.list({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'open',
+              per_page: 100
+            });
+
+            // -----------------------------------------------------------------
+            // PART 1: SORTEIG EN LOT (tots els que tenen 'llest-per-sortejar')
+            // -----------------------------------------------------------------
+            const pendentsSorteig = prsOberts.filter(p =>
+              p.labels.some(l => l.name === 'llest-per-sortejar')
+            );
+
+            // Només sortegem si n'hi ha com a mínim 2
+            if (pendentsSorteig.length >= 2) {
+              // Barreja aleatòria (Fisher-Yates)
+              const barrejats = [...pendentsSorteig];
+              for (let i = barrejats.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [barrejats[i], barrejats[j]] = [barrejats[j], barrejats[i]];
+              }
+
+              // Assignació circular sobre la llista barrejada (ningú es corregeix a si mateix)
+              for (let i = 0; i < barrejats.length; i++) {
+                const prAvaluat = barrejats[i];
+                const prCorrector = barrejats[(i + 1) % barrejats.length];
+                const usuariCorrector = prCorrector.user.login;
+
+                await github.rest.pulls.requestReviewers({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  pull_number: prAvaluat.number,
+                  reviewers: [usuariCorrector]
+                });
+
+                await github.rest.issues.removeLabel({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  issue_number: prAvaluat.number,
+                  name: 'llest-per-sortejar'
+                });
+
+                await github.rest.issues.addLabels({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  issue_number: prAvaluat.number,
+                  labels: ['corrector-assignat']
+                });
+
+                const rubrica = `
+                ---
+                ### 🎲 Sorteig Realitzat · Correcció entre Iguals (Màxim: 40 punts)
+                **Company corrector assignat aleatòriament:** @${usuariCorrector} *(tens **72 hores** per completar la revisió)*
+
+                Revisa els fitxers pujats pel teu company i marca les caselles següents:
+                - [ ] **1. Llegibilitat i estil MD1.1 (15 pts):** Una instrucció per línia, acabada en \`;\`, sense línies excessivament llargues (>79 caràcters).
+                - [ ] **2. Comentaris i documentació (15 pts):** Cada fitxer explica clarament què fa amb \`//\` o \`/* ... */\`.
+                - [ ] **3. Execució correcta al navegador (10 pts):** En obrir \`index.html\` i prémer \`F12\`, es veuen els missatges de \`console.log\` sense errors i els accents es llegeixen bé (\`UTF-8\`).
+
+                **Nota Peer Review:** \`__ / 40 punts\`
+                **NOTA FINAL REPTE 1 (Autocorrecció + Peer Review):** \`__ / 100 punts\`
+                `;
+
+                await github.rest.issues.createComment({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  issue_number: prAvaluat.number,
+                  body: rubrica
+                });
+              }
+            }
+
+            // -----------------------------------------------------------------
+            // PART 2: RESCAT AUTOMÀTIC PASSADES 72 HORES SENSE REVISIÓ
+            // -----------------------------------------------------------------
+            const HORES_LIMIT = 72;
+            const ara = Date.now();
+            const alumnesActius = [...new Set(prsOberts.map(p => p.user.login))];
+
+            for (const pr of prsOberts) {
+              if (!pr.labels.some(l => l.name === 'corrector-assignat')) continue;
+
+              const horesPassades = (ara - new Date(pr.updated_at).getTime()) / (1000 * 60 * 60);
+              if (horesPassades >= HORES_LIMIT) {
+                const { data: reviews } = await github.rest.pulls.listReviews({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  pull_number: pr.number
+                });
+
+                if (reviews.length === 0) {
+                  const autorPR = pr.user.login;
+                  const correctorsActuals = (pr.requested_reviewers || []).map(r => r.login);
+
+                  if (correctorsActuals.length > 0) {
+                    await github.rest.pulls.removeRequestedReviewers({
+                      owner: context.repo.owner,
+                      repo: context.repo.repo,
+                      pull_number: pr.number,
+                      reviewers: correctorsActuals
+                    });
+                  }
+
+                  const candidats = alumnesActius.filter(u =>
+                    u !== autorPR && !correctorsActuals.includes(u)
+                  );
+
+                  if (candidats.length > 0) {
+                    const nouCorrector = candidats[Math.floor(Math.random() * candidats.length)];
+
+                    await github.rest.pulls.requestReviewers({
+                      owner: context.repo.owner,
+                      repo: context.repo.repo,
+                      pull_number: pr.number,
+                      reviewers: [nouCorrector]
+                    });
+
+                    await github.rest.issues.createComment({
+                      owner: context.repo.owner,
+                      repo: context.repo.repo,
+                      issue_number: pr.number,
+                      body: `⏰ **Reassignació automàtica (72h superades):** S'ha assignat aleatòriament a @${nouCorrector} perquè completi la revisió de **40 punts**.`
+                    });
+                  }
+                }
+              }
+            }
