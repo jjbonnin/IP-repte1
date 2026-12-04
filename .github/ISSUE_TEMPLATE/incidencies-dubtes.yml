@@ -1,0 +1,21 @@
+name: "Reportar un dubte o incidència"
+description: "Utilitza aquesta plantilla si tens algun problema amb el teu codi o necessites ajuda."
+title: "[DUBTE]: "
+labels: ["dubte", "ajuda"]
+body:
+  - type: input
+    id: nom_alumne
+    attributes:
+      label: Nom de l'alumne
+      placeholder: "Ex: Anna Pérez"
+    validations:
+      required: true
+
+  - type: textarea
+    id: descripcio_dubte
+    attributes:
+      label: Explica quin és el teu problema o dubte
+      description: "Detalla què estàs intentant fer i quin error et surt (pots adjuntar captures o fragments de codi)."
+      placeholder: "No m'acaba de funcionar el fitxer log.js perquè..."
+    validations:
+      required: true
