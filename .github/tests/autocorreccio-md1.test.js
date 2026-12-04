@@ -1,102 +1,85 @@
-name: Avaluació Repte 1 (MD1.1) + Peer Review (18 Alumnes)
+const fs = require('fs');
+const vm = require('vm');
+const assert = require('assert');
 
-on:
-  pull_request:
-    types: [opened, synchronize, reopened]
+let punts = 0;
+const detall = [];
 
-permissions:
-  contents: read
-  issues: read
-  pull-requests: write
+function comprovar(titol, valorPunts, fn) {
+  try {
+    fn();
+    punts += valorPunts;
+    detall.push(`- ✅ **${titol}** (+${valorPunts} pts)`);
+  } catch (e) {
+    detall.push(`- ❌ **${titol}** (0/${valorPunts} pts) → *${e.message}*`);
+  }
+}
 
-jobs:
-  avaluar-i-assignar:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Descarregar codi del Pull Request
-        uses: actions/checkout@v4
+// =========================================================================
+// PART A: AUTOCORRECCIÓ DE LES PREGUNTES DE L'ISSUE (30 PUNTS)
+// =========================================================================
+const issueBody = process.env.ISSUE_BODY || "";
 
-      - name: Configurar Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
+comprovar("Q1 (MD1.1): Comentaris multilínia /* ... */", 7, () => {
+  assert.ok(issueBody.includes("/* al principi i */ al final"), "Resposta incorrecta o no trobada a l'Issue enllaçat.");
+});
 
-      - name: Obtenir respostes de l'Issue vinculat i executar autocorrecció
-        uses: actions/github-script@v7
-        id: correccio
-        with:
-          script: |
-            const { execSync } = require('child_process');
-            const fs = require('fs');
+comprovar("Q2 (MD1.1): Declaració de codificació <meta charset=\"UTF-8\">", 7, () => {
+  assert.ok(issueBody.includes('<meta charset="UTF-8">'), "Resposta incorrecta o no trobada a l'Issue enllaçat.");
+});
 
-            // 1. Cerquem si el PR menciona un número d'Issue (ex: #1, Closes #5)
-            const prBody = context.payload.pull_request.body || "";
-            const matchIssue = prBody.match(/#(\d+)/);
-            let issueBody = "";
+comprovar("Q3 (MD1.1): Guia d'estil (una instrucció per línia, ';', màx 79 caràcters)", 8, () => {
+  assert.ok(issueBody.includes("màxim 79 caràcters per línia"), "Resposta incorrecta o no trobada a l'Issue enllaçat.");
+});
 
-            if (matchIssue) {
-              const issueNumber = parseInt(matchIssue[1], 10);
-              const { data: issue } = await github.rest.issues.get({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                issue_number: issueNumber
-              });
-              issueBody = issue.body || "";
-            }
+comprovar("Q4 (MD1.1): Instrucció console.log(\"Iniciant calculadora\");", 8, () => {
+  const regexValid = /console\.log\(\s*["'`]Iniciant calculadora["'`]\s*\)\s*;?/;
+  assert.ok(regexValid.test(issueBody), "No s'ha trobat la instrucció console.log(\"Iniciant calculadora\"); ben escrita.");
+});
 
-            // 2. Executem l'autocorrecció passant el text de l'Issue
-            execSync('node .github/tests/autocorreccio-md1.test.js', {
-              env: { ...process.env, ISSUE_BODY: issueBody },
-              stdio: 'inherit'
-            });
+// =========================================================================
+// PART B: VERIFICACIÓ DEL CODI PUJAT PEL REPOSITORI (30 PUNTS)
+// =========================================================================
+comprovar("Codi 1 (MD1.1): index.html inclou <meta charset=\"UTF-8\">", 5, () => {
+  assert.ok(fs.existsSync('index.html'), "Falta el fitxer index.html");
+  const html = fs.readFileSync('index.html', 'utf8');
+  assert.ok(/<meta\s+charset=["']UTF-8["']\s*\/?>/i.test(html), "Falta l'etiqueta <meta charset=\"UTF-8\"> a index.html");
+});
 
-            const informe = fs.readFileSync('informe_auto.md', 'utf8');
+comprovar("Codi 2 (MD1.1): Els fitxers .js inclouen comentaris de documentació (// o /* */)", 5, () => {
+  const fitxersJs = fs.readdirSync('.').filter(f => f.endsWith('.js'));
+  assert.ok(fitxersJs.length > 0, "No s'ha trobat cap fitxer .js");
+  const teComentaris = fitxersJs.every(f => {
+    const contingut = fs.readFileSync(f, 'utf8');
+    return contingut.includes('//') || contingut.includes('/*');
+  });
+  assert.ok(teComentaris, "Tots els fitxers .js han de contenir comentaris explicatius (// o /* */) segons MD1.1.");
+});
 
-            // 3. Assignació d'1 sol corrector entre iguals (18 alumnes, rotació +1)
-            const autorPR = context.payload.pull_request.user.login;
-            let missatgeCorrector = "Assigna manualment un company corrector.";
+comprovar("Codi 3 (MD1.1): Sintaxi JavaScript vàlida a tots els fitxers .js", 10, () => {
+  const fitxersJs = fs.readdirSync('.').filter(f => f.endsWith('.js'));
+  for (const f of fitxersJs) {
+    const codi = fs.readFileSync(f, 'utf8');
+    new vm.Script(codi, { filename: f });
+  }
+});
 
-            if (fs.existsSync('alumnes.json')) {
-              const alumnes = JSON.parse(fs.readFileSync('alumnes.json', 'utf8'));
-              const idx = alumnes.findIndex(a => a.github.toLowerCase() === autorPR.toLowerCase());
+comprovar("Codi 4 (MD1.1 + Repte 1): log.js utilitza console.log amb cadenes de text", 10, () => {
+  assert.ok(fs.existsSync('log.js'), "Falta el fitxer log.js");
+  const codiLog = fs.readFileSync('log.js', 'utf8');
+  assert.ok(codiLog.includes('console.log(') && codiLog.includes('"[LOG]'), "log.js ha d'utilitzar console.log amb la cadena \"[LOG] \"");
+});
 
-              if (idx !== -1 && alumnes.length > 1) {
-                const salt = 1; // Canvia a 2, 3... en propers reptes per no repetir mai parella
-                const corrector = alumnes[(idx + salt) % alumnes.length];
-                missatgeCorrector = `@${corrector.github} (${corrector.nom})`;
+// =========================================================================
+// GENERACIÓ DE L'INFORME
+// =========================================================================
+const sortida = [
+  `### 🤖 Autocorrecció Automàtica (MD1.1 + Codi Base): **${punts} / 60 punts**`,
+  ``,
+  ...detall,
+  ``,
+  `> *Pendent: **40 punts** de la revisió del company corrector assignat (Nota final sobre **100 punts**).*`
+].join('\n');
 
-                try {
-                  await github.rest.pulls.requestReviewers({
-                    owner: context.repo.owner,
-                    repo: context.repo.repo,
-                    pull_number: context.issue.number,
-                    reviewers: [corrector.github]
-                  });
-                } catch (e) {
-                  console.log("No s'ha pogut assignar el reviewer automàticament:", e.message);
-                }
-              }
-            }
-
-            // 4. Publiquem el resultat de 60 pts + Rúbrica de 40 pts per al company
-            const comentariFinal = `${informe}
-
-            ---
-            ### 👥 Correcció entre Iguals (Màxim: 40 punts)
-            **Company corrector assignat (1 sol corrector):** ${missatgeCorrector}
-
-            Revisa els fitxers pujats pel teu company i marca les caselles següents:
-            - [ ] **1. Llegibilitat i estil MD1.1 (15 pts):** El codi té una instrucció per línia, acabada en \`;\`, sense línies excessivament llargues (>79 caràcters) i és fàcil de llegir.
-            - [ ] **2. Comentaris i documentació (15 pts):** Cada fitxer explica clarament què fa amb \`//\` o \`/* ... */\`.
-            - [ ] **3. Execució correcta al navegador (10 pts):** En obrir \`index.html\` i prémer \`F12\` (Consola), es veuen els missatges de \`console.log\` sense errors i els accents/caràcters catalans es llegeixen bé (\`UTF-8\`).
-
-            **Nota Peer Review:** \`__ / 40 punts\`
-            **NOTA FINAL REPTE 1 (Autocorrecció + Peer Review):** \`__ / 100 punts\`
-            `;
-
-            await github.rest.issues.createComment({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              issue_number: context.issue.number,
-              body: comentariFinal
-            });
+fs.writeFileSync('informe_auto.md', sortida);
+console.log(sortida);
