@@ -1,12 +1,10 @@
-name: Sorteig de Correctors i Rescat 72h
+name: Sorteig de Correctors i Rescat 72h (Sense col·laboradors)
 
 on:
-  workflow_dispatch: # Botó manual a GitHub Actions per llançar el sorteig quan vulguis
+  workflow_dispatch:
   schedule:
-    # Exemple: s'executa el dia 15 de desembre a les 23:59 (ajusta el dia/mes a la teva data límit)
-    - cron: '59 23 15 12 *'
-    # I revisa cada 6 hores si hi ha correccions caducades (>72h)
-    - cron: '0 */6 * * *'
+    - cron: '59 23 15 12 *' # Ajusta dia i mes de la data límit
+    - cron: '0 */6 * * *'    # Comprova cada 6 hores caducats (>72h)
 
 permissions:
   issues: write
@@ -28,33 +26,23 @@ jobs:
             });
 
             // -----------------------------------------------------------------
-            // PART 1: SORTEIG EN LOT (tots els que tenen 'llest-per-sortejar')
+            // PART 1: SORTEIG EN LOT
             // -----------------------------------------------------------------
             const pendentsSorteig = prsOberts.filter(p =>
               p.labels.some(l => l.name === 'llest-per-sortejar')
             );
 
-            // Només sortegem si n'hi ha com a mínim 2
             if (pendentsSorteig.length >= 2) {
-              // Barreja aleatòria (Fisher-Yates)
               const barrejats = [...pendentsSorteig];
               for (let i = barrejats.length - 1; i > 0; i--) {
                 const j = Math.floor(Math.random() * (i + 1));
                 [barrejats[i], barrejats[j]] = [barrejats[j], barrejats[i]];
               }
 
-              // Assignació circular sobre la llista barrejada (ningú es corregeix a si mateix)
               for (let i = 0; i < barrejats.length; i++) {
                 const prAvaluat = barrejats[i];
                 const prCorrector = barrejats[(i + 1) % barrejats.length];
                 const usuariCorrector = prCorrector.user.login;
-
-                await github.rest.pulls.requestReviewers({
-                  owner: context.repo.owner,
-                  repo: context.repo.repo,
-                  pull_number: prAvaluat.number,
-                  reviewers: [usuariCorrector]
-                });
 
                 await github.rest.issues.removeLabel({
                   owner: context.repo.owner,
@@ -67,7 +55,7 @@ jobs:
                   owner: context.repo.owner,
                   repo: context.repo.repo,
                   issue_number: prAvaluat.number,
-                  labels: ['corrector-assignat']
+                  labels: ['corrector-assignat', `corrector:${usuariCorrector}`]
                 });
 
                 const rubrica = `
@@ -75,7 +63,7 @@ jobs:
                 ### 🎲 Sorteig Realitzat · Correcció entre Iguals (Màxim: 40 punts)
                 **Company corrector assignat aleatòriament:** @${usuariCorrector} *(tens **72 hores** per completar la revisió)*
 
-                Revisa els fitxers pujats pel teu company i marca les caselles següents:
+                Ves a la pestanya **Files changed** d'aquest Pull Request, revisa els fitxers i envia la teva valoració amb **Review changes** copiant i omplint aquesta rúbrica:
                 - [ ] **1. Llegibilitat i estil MD1.1 (15 pts):** Una instrucció per línia, acabada en \`;\`, sense línies excessivament llargues (>79 caràcters).
                 - [ ] **2. Comentaris i documentació (15 pts):** Cada fitxer explica clarament què fa amb \`//\` o \`/* ... */\`.
                 - [ ] **3. Execució correcta al navegador (10 pts):** En obrir \`index.html\` i prémer \`F12\`, es veuen els missatges de \`console.log\` sense errors i els accents es llegeixen bé (\`UTF-8\`).
@@ -113,36 +101,37 @@ jobs:
 
                 if (reviews.length === 0) {
                   const autorPR = pr.user.login;
-                  const correctorsActuals = (pr.requested_reviewers || []).map(r => r.login);
-
-                  if (correctorsActuals.length > 0) {
-                    await github.rest.pulls.removeRequestedReviewers({
-                      owner: context.repo.owner,
-                      repo: context.repo.repo,
-                      pull_number: pr.number,
-                      reviewers: correctorsActuals
-                    });
-                  }
+                  const etiquetaCorrector = pr.labels.find(l => l.name.startsWith('corrector:'));
+                  const correctorAnterior = etiquetaCorrector ? etiquetaCorrector.name.replace('corrector:', '') : '';
 
                   const candidats = alumnesActius.filter(u =>
-                    u !== autorPR && !correctorsActuals.includes(u)
+                    u !== autorPR && u !== correctorAnterior
                   );
 
                   if (candidats.length > 0) {
                     const nouCorrector = candidats[Math.floor(Math.random() * candidats.length)];
 
-                    await github.rest.pulls.requestReviewers({
+                    if (etiquetaCorrector) {
+                      await github.rest.issues.removeLabel({
+                        owner: context.repo.owner,
+                        repo: context.repo.repo,
+                        issue_number: pr.number,
+                        name: etiquetaCorrector.name
+                      });
+                    }
+
+                    await github.rest.issues.addLabels({
                       owner: context.repo.owner,
                       repo: context.repo.repo,
-                      pull_number: pr.number,
-                      reviewers: [nouCorrector]
+                      issue_number: pr.number,
+                      labels: [`corrector:${nouCorrector}`]
                     });
 
                     await github.rest.issues.createComment({
                       owner: context.repo.owner,
                       repo: context.repo.repo,
                       issue_number: pr.number,
-                      body: `⏰ **Reassignació automàtica (72h superades):** S'ha assignat aleatòriament a @${nouCorrector} perquè completi la revisió de **40 punts**.`
+                      body: `⏰ **Reassignació automàtica (72h superades):** S'ha assignat aleatòriament a @${nouCorrector} perquè completi la revisió de **40 punts** a la pestanya *Files changed*.`
                     });
                   }
                 }
