@@ -1,0 +1,43 @@
+name: Correcció Automàtica - Tasca 1 (dividirEntrada)
+
+on:
+  push:
+    paths:
+      - 'dividirEntrada.js'
+      - 'proves-dividirEntrada.js'
+      - 'test-runner-tasca1.js'
+  pull_request:
+    branches: [ "main", "master" ]
+
+jobs:
+  avaluar-tasca-1:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Baixar el repositori
+        uses: actions/checkout@v4
+
+      - name: Configurar entorn Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Executar provador automàtic per a la Tasca 1
+        id: test_runner
+        run: |
+          node test-runner-tasca1.js > log_tasca1.txt
+          cat log_tasca1.txt
+
+      - name: Publicar comentari amb feedback al Pull Request
+        if: always() && github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const output = fs.readFileSync('log_tasca1.txt', 'utf8');
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: `### 🤖 Resultado de la Corrección Automática - Tasca #1 (U1)\n\`\`\`text\n${output}\n\`\`\``
+            })
